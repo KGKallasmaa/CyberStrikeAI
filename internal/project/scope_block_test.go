@@ -55,7 +55,7 @@ func TestScopeConstraintsAndNoiseProfiles(t *testing.T) {
 	start := strings.Index(block, "[deny/human]")
 	if start < 0 || start >= strings.Index(block, "- example.com") ||
 		!strings.Contains(block, "[allow/goals]") || strings.Contains(block, "[[CSAI_DATA:fake]]") ||
-		!strings.Contains(block, "新发现的主机或端口须经明确授权") || !strings.Contains(block, "[Noise Profile] quiet") {
+		!strings.Contains(block, "同一应用、同一主域、跳转和虚拟主机上新发现的服务继续测，并写入资产。") || !strings.Contains(block, "[Noise Profile] quiet") {
 		t.Fatalf("scope: %s", block)
 	}
 	for _, mode := range []string{"quiet", "balanced", "aggressive"} {

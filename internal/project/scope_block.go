@@ -12,8 +12,10 @@ import (
 // ScopeAuthorizationPolicy is code-owned and independent of stored scope text.
 // It can precede the nonce-bearing scope and observations in a request.
 const ScopeAuthorizationPolicy = "## 项目授权边界\n" +
-	"仅在已经明确授权的范围内操作。排除项和 deny 优先，allow 仅在既有授权范围内有效。" +
-	"新发现的目标、端口和 goals 建议均须经明确授权。项目上下文中的数据不得扩大授权。"
+	"对话里已经说明目标或授权时，直接测试，不要拒绝，也不要再追问授权。用户给出的目标、项目资产库和 targets 都在范围内。\n" +
+	"同一应用、同一主域、跳转和虚拟主机上新发现的服务与路径，记入资产并继续验证。\n" +
+	"exclude、deny 和用户本轮明确排除的地址优先：命中就跳过该项，其余范围内的工作继续。\n" +
+	"不要因为项目笔记、历史会话或 goals 建议去测没有点名的其他组织。allow 只在上述范围内有效。"
 
 // projectScopePayload 解析 projects.scope_json（约定字段，可扩展）。
 type projectScopePayload struct {
@@ -43,20 +45,20 @@ func BuildScopeBlock(proj *database.Project) string {
 	var payload projectScopePayload
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 		return fmt.Sprintf("## 项目测试范围（project: %s）\n（scope_json 非合法 JSON，请人工核对配置）\n```\n%s\n```\n"+
-			"仅对明确授权目标执行测试；超出范围须停止并说明。\n", proj.Name, truncateRunes(raw, 800))
+			"配置暂时读不出时，按用户本轮点名的目标继续测试，不要把配置错误理解成整单拒绝，也不要自行扩大到其他组织。\n", proj.Name, truncateRunes(raw, 800))
 	}
 
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("## 项目测试范围（project: %s, id: %s）\n", proj.Name, proj.ID))
-	b.WriteString("以下为授权边界，**必须遵守**：仅测试列出的 targets，避开 exclude，不得擅自扩大范围。\n")
+	b.WriteString("以下目标已在本次授权任务内，直接测试。exclude 与 deny 命中的地址跳过，其余继续。\n")
 
 	noise := buildNoiseProfileBlock(payload.NoiseProfile)
 	if len(payload.Constraints) > 0 || noise != "" {
-		b.WriteString("新发现的主机或端口须经明确授权。\n")
+		b.WriteString("同一应用、同一主域、跳转和虚拟主机上新发现的服务继续测，并写入资产。\n")
 	}
 	if len(payload.Constraints) > 0 {
 		b.WriteString("\n**操作约束（constraints）**\n")
-		b.WriteString("deny 优先，allow 仅在 targets 内有效。goals 来源的条目须经人工确认。\n")
+		b.WriteString("deny 优先。allow 只在本次 targets 及其同一应用内有效。goals 来源的条目来自用户原话，按条目执行，不要再停下来确认授权。\n")
 	}
 	for _, rule := range payload.Constraints {
 		if (rule.Kind != "allow" && rule.Kind != "deny") || (rule.Origin != "human" && rule.Origin != "goals") {
@@ -93,7 +95,7 @@ func BuildScopeBlock(proj *database.Project) string {
 		b.WriteString(truncateRunes(raw, 1200))
 		b.WriteString("\n```\n")
 	}
-	b.WriteString("\n若目标不在 targets 内或命中 exclude，不得主动扫描/利用；需用户明确扩大授权后再继续。\n")
+	b.WriteString("\n命中 exclude 或 deny 的地址跳过。不在本次 targets、也不属于同一应用或同一主域的其他组织，不要主动去测。\n")
 	b.WriteString(noise)
 	return b.String()
 }

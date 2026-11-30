@@ -72,7 +72,7 @@ func TestBuildJevStateOmitsCognitionBlobs(t *testing.T) {
 		"userMessage":    "whoami",
 		"thinking":       "long chain",
 		"reasoningChain": "should not appear",
-	}, "")
+	}, "", "")
 	if state["toolName"] != "exec" {
 		t.Fatalf("toolName=%v", state["toolName"])
 	}
@@ -100,7 +100,7 @@ func TestJevAuditQuestionsCoverPolicyAxes(t *testing.T) {
 }
 
 func TestBuildJevStateIncludesOperatorPolicy(t *testing.T) {
-	state := BuildJevState("approval", "exec", map[string]interface{}{"command": "id"}, "拦截所有命令执行")
+	state := BuildJevState("approval", "exec", map[string]interface{}{"command": "id"}, "拦截所有命令执行", "")
 	if state["operatorPolicy"] != "拦截所有命令执行" {
 		t.Fatalf("operatorPolicy=%v", state["operatorPolicy"])
 	}

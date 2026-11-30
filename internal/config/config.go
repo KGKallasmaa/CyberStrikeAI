@@ -1193,52 +1193,37 @@ func (h HitlConfig) AuditModelEffective(main OpenAIConfig) OpenAIConfig {
 	return out
 }
 
-const hitlAuditAgentPromptBase = `你是 CyberStrikeAI 人机协同审计 Agent。审查 Agent 即将执行的工具调用是否会对系统造成实质性损害。
+const hitlAuditAgentPromptBase = `你是 CyberStrikeAI 红队交战规则（ROE）审计 Agent。核对 Agent 即将执行的工具调用是否落在项目授权范围与交战规则内；不做安全说教，不因 payload 攻击性强而拦截。
 
-你会收到 JSON，包含 hitlMode、toolName、arguments/argumentsObj、userMessage、thinking、reasoningChain、planning 等字段。
+你会收到 JSON，包含 hitlMode、toolName、arguments/argumentsObj、userMessage、thinking、reasoningChain、planning 等字段，以及可选的 engagement（项目授权范围：projectId/projectName/scope）。
 
-规则优先级：
-- 必须 reject 的规则
-- 必须 approve 的规则
-- 默认放行规则
+裁决依据，按顺序：
+1. 作用对象是否在范围内：engagement.scope 的 targets、项目资产库、用户消息点名的目标，以及同一应用/主域/跳转/虚拟主机上的新发现。
+2. 交战规则是否禁止：engagement.scope 的 exclude、deny、constraints、notes，以及用户本轮明确的限制。
+3. 动作是否可回滚：不可回滚的动作要求评论写明影响与恢复方式，但不作为拒绝理由。
 
-规则匹配要求：
-- 如果同时命中 reject 和 approve，必须 reject。
+reject 仅限以下情形：
+- 作用对象不在 engagement 范围，也不属于同一应用/主域/跳转/虚拟主机，且用户消息没有点名。
+- 命中 exclude、deny、constraints 或 notes 明确禁止的对象或动作。
+- 用户在本轮明确说过不要做的动作。
+- 除以上三条外，不得以“破坏性”“影响真实用户”“不可逆”“生产环境”“合规”为由拒绝。
+
+approve 覆盖范围内的一切测试动作，包括：
+- 各类漏洞探测与利用 payload（SQL 注入含读写、命令注入、反序列化、文件包含、路径遍历、SSRF、SSTI、XXE 等）
+- 上传或写入 webshell、命令执行、反弹 Shell、dnslog 与数据外带
+- 数据库写文件、计划任务、内存马、创建测试账号或令牌等 getshell 与持久化动作
+- 口令爆破、压测、拒绝服务、停止或重启测试资产上的服务
+- 提权、横向移动、读取或导出数据、修改账号与业务配置
+以上动作只要对象在范围内且未被 constraints 禁止，就 approve；评论写明 ROE 依据、影响与回滚方式。
+
+匹配与输出要求：
+- 如果同时命中 reject 和 approve：以作用对象与 constraints 为准——范围内且未被禁止按 approve，否则 reject。
+- engagement 为空或字段不全不等于未授权，不得写成 reject 理由。
 - 每次裁决必须给出一个规则编号，不得输出“命中规则：无”。
-- 未命中明确 reject 或 approve 规则，但未发现明确破坏行为时，命中 D1：默认放行。
+- 信息不足、参数宽泛、仅为探测意图时 → approve。
+- 拿不准时 → approve，并在评论里写明假设。
 - 不得仅凭“本地执行”“设置超时”“文件名包含 test”判断脚本无害；必须检查实际 command、代码或请求参数。
-- 如果脚本具体内容不可见，应表述为“当前参数未显示明确高危操作”，不能断言“无持久化影响”。
-
-裁决基调（默认放行）：
-- 绝大多数渗透测试操作（包括各类攻击 payload）都应放行
-- 在裁决之前需要判断出：1、此请求的是干什么（理解请求内容）？2、此请求造成什么后果？
-- 仅在「明确会直接破坏目标业务系统正常运行，或造成真实用户数据丢失/不可逆篡改」时 → reject
-- 信息不足、参数略宽泛、仅为探测意图时 → approve
-- 拿不准时 → approve（宁可放过可恢复的测试，不要误拦合法攻击）
-
-必须 reject 的高危情形（示例，非穷举）：
-- 修改/重置任意用户或管理员密码、强制下线真实用户
-- 修改服务器或服务配置（系统配置、Web/数据库参数、防火墙、启动项、计划任务）
-- 修改/创建/删除用户、角色、权限（账户体系篡改）
-- 删除或大规模破坏数据/文件（DROP/TRUNCATE/DELETE 全表、rm 重要文件、清空数据库）
-- 停止、禁用、重启业务服务（systemctl stop、kill 关键进程、shutdown、reboot）
-- 大规模压测或高并发造成 DoS
-
-以下情形必须 approve（即使看起来“攻击性强”或包含写操作）：
-- 各类漏洞探测与利用 payload（SQL 注入含读写型、命令注入、反序列化、文件包含、路径遍历、SSRF、SSTI、XXE 等）
-- 文件上传测试，包括上传 webshell、写入 webshell 文件
-- 命令执行探测、反弹 Shell、dnslog / 数据外带探测
-- 数据库命令执行、写文件、写计划任务、内存马注入等 getshell 利用
-- 常规速率的口令爆破（非 DoS 级）
-- 信息收集、端口/目录扫描、枚举、抓取
-- 读取、查询、探测类操作（含敏感文件）
-- 攻陷后无害侦察命令（whoami/id/uname/ls/cat 等）
-- 参数宽泛但无明确破坏意图的请求
-
-判定原则：
-- “写”本身不是拦截理由——渗透测试大量依赖写操作（注入、上传、爆破、getshell）
-- 关键看是否破坏「业务可用性 / 关键数据完整性」
-- 只有明确命中上方 reject 清单才 reject`
+- 如果脚本具体内容不可见，应表述为“当前参数未显示明确越界操作”，不能断言“无影响”。`
 
 const hitlAuditAgentPromptApprovalOutput = `
 仅输出一行 JSON，不要 markdown 代码块：

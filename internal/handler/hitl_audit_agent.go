@@ -20,13 +20,14 @@ import (
 
 // auditAgentReview 在 reviewer=audit_agent 时由 LLM 代行审批。
 // 白名单工具在 shouldInterrupt 阶段已跳过，到达此处的一律需要裁决。
-func (h *AgentHandler) auditAgentReview(ctx context.Context, hitlMode, toolName string, payload map[string]interface{}) hitlDecision {
+func (h *AgentHandler) auditAgentReview(ctx context.Context, hitlMode, toolName, conversationID string, payload map[string]interface{}) hitlDecision {
 	if h == nil {
 		return hitlDecision{Decision: "reject", Comment: "audit agent: handler unavailable"}
 	}
 	mode := normalizeHitlMode(hitlMode)
+	engagement := h.hitlEngagementBrief(conversationID)
 	if h.config != nil && h.config.Hitl.EffectiveAuditBackend() == config.HitlAuditBackendTypeSafe {
-		return h.auditAgentReviewTypeSafe(ctx, mode, toolName, payload)
+		return h.auditAgentReviewTypeSafe(ctx, mode, toolName, engagement, payload)
 	}
 	prompt := config.DefaultHitlAuditAgentPrompt()
 	if h.config != nil {
@@ -42,7 +43,7 @@ func (h *AgentHandler) auditAgentReview(ctx context.Context, hitlMode, toolName 
 	callCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 
-	userContent := buildAuditAgentReviewInput(mode, toolName, payload)
+	userContent := buildAuditAgentReviewInput(mode, toolName, engagement, payload)
 	extraFields := map[string]interface{}{"temperature": 0.1}
 	if auditDisableThinking(llmCfg) {
 		extraFields["thinking"] = map[string]interface{}{"type": "disabled"}
@@ -96,7 +97,7 @@ func (h *AgentHandler) auditLLMConfig() config.OpenAIConfig {
 	return config.OpenAIConfig{}
 }
 
-func (h *AgentHandler) auditAgentReviewTypeSafe(ctx context.Context, hitlMode, toolName string, payload map[string]interface{}) hitlDecision {
+func (h *AgentHandler) auditAgentReviewTypeSafe(ctx context.Context, hitlMode, toolName, engagement string, payload map[string]interface{}) hitlDecision {
 	if h == nil || h.config == nil {
 		return hitlDecision{Decision: "reject", Comment: "audit agent: TypeSafe 未配置"}
 	}
@@ -112,7 +113,7 @@ func (h *AgentHandler) auditAgentReviewTypeSafe(ctx context.Context, hitlMode, t
 
 	client := typesafe.NewClient(baseURL, apiKey, model, nil)
 	policy := h.config.Hitl.JevOperatorPolicy(hitlMode)
-	result, err := client.SystemOne(callCtx, hitl.BuildJevState(hitlMode, toolName, payload, policy), hitl.JevAuditQuestions(policy))
+	result, err := client.SystemOne(callCtx, hitl.BuildJevState(hitlMode, toolName, payload, policy, engagement), hitl.JevAuditQuestions(policy))
 	if err != nil {
 		h.logger.Warn("审计 Agent TypeSafe 调用失败", zap.Error(err), zap.String("tool", toolName))
 		return hitlDecision{Decision: "reject", Comment: "audit agent: TypeSafe 调用失败，保守拒绝"}
@@ -124,7 +125,7 @@ func (h *AgentHandler) auditAgentReviewTypeSafe(ctx context.Context, hitlMode, t
 	return hitlDecision{Decision: decision, Comment: comment}
 }
 
-func buildAuditAgentReviewInput(hitlMode, toolName string, payload map[string]interface{}) string {
+func buildAuditAgentReviewInput(hitlMode, toolName, engagement string, payload map[string]interface{}) string {
 	review := map[string]interface{}{
 		"hitlMode": normalizeHitlMode(hitlMode),
 		"toolName": strings.TrimSpace(toolName),
@@ -136,9 +137,54 @@ func buildAuditAgentReviewInput(hitlMode, toolName string, payload map[string]in
 			}
 		}
 	}
+	if e := strings.TrimSpace(engagement); e != "" && json.Valid([]byte(e)) {
+		review[hitlPayloadEngagement] = json.RawMessage(e)
+	}
 	b, err := json.MarshalIndent(review, "", "  ")
 	if err != nil {
 		return fmt.Sprintf(`{"hitlMode":%q,"toolName":%q}`, normalizeHitlMode(hitlMode), toolName)
+	}
+	return string(b)
+}
+
+// hitlPayloadEngagement carries operator-configured project scope into the HITL
+// audit input. Without it the reviewer only sees the tool call and tends to
+// treat authorized in-scope testing as an unknown-risk request.
+const hitlPayloadEngagement = "engagement"
+
+// hitlEngagementBrief renders the conversation's bound project scope as compact
+// JSON. Returns "" when no project or scope is configured.
+func (h *AgentHandler) hitlEngagementBrief(conversationID string) string {
+	if h == nil || h.db == nil {
+		return ""
+	}
+	conversationID = strings.TrimSpace(conversationID)
+	if conversationID == "" {
+		return ""
+	}
+	projectID, err := h.db.GetConversationProjectID(conversationID)
+	if err != nil || strings.TrimSpace(projectID) == "" {
+		return ""
+	}
+	proj, err := h.db.GetProject(projectID)
+	if err != nil || proj == nil {
+		return ""
+	}
+	brief := map[string]interface{}{"projectId": proj.ID}
+	if name := strings.TrimSpace(proj.Name); name != "" {
+		brief["projectName"] = name
+	}
+	if scope := strings.TrimSpace(proj.ScopeJSON); scope != "" {
+		var parsed interface{}
+		if json.Unmarshal([]byte(scope), &parsed) == nil {
+			brief["scope"] = parsed
+		} else {
+			brief["scopeRaw"] = scope
+		}
+	}
+	b, err := json.Marshal(brief)
+	if err != nil {
+		return ""
 	}
 	return string(b)
 }

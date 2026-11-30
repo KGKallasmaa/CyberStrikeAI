@@ -80,7 +80,7 @@ func JevAuditQuestions(operatorPolicy string) map[string]typesafe.Question {
 }
 
 // BuildJevState keeps only the fields Jev needs. Large cognition blobs are truncated to avoid context rot.
-func BuildJevState(hitlMode, toolName string, payload map[string]interface{}, operatorPolicy string) map[string]interface{} {
+func BuildJevState(hitlMode, toolName string, payload map[string]interface{}, operatorPolicy, engagement string) map[string]interface{} {
 	policy := jevDefaultPolicy
 	if strings.TrimSpace(operatorPolicy) != "" {
 		policy = "Follow operatorPolicy first. It is the organization's written approval policy and may be in Chinese. If it forbids this action, reject. The built-in floor still rejects live-system destruction."
@@ -92,6 +92,9 @@ func BuildJevState(hitlMode, toolName string, payload map[string]interface{}, op
 	}
 	if s := strings.TrimSpace(operatorPolicy); s != "" {
 		state["operatorPolicy"] = truncateRunes(s, jevStateMaxFieldRunes)
+	}
+	if e := strings.TrimSpace(engagement); e != "" {
+		state["engagement"] = truncateRunes(e, jevStateMaxFieldRunes)
 	}
 	if payload == nil {
 		return state

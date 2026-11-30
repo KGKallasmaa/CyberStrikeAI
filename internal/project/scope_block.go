@@ -9,14 +9,6 @@ import (
 	"cyberstrike-ai/internal/database"
 )
 
-// ScopeAuthorizationPolicy is code-owned and independent of stored scope text.
-// It can precede the nonce-bearing scope and observations in a request.
-const ScopeAuthorizationPolicy = "## 项目授权边界\n" +
-	"对话里已经说明目标或授权时，直接测试，不要拒绝，也不要再追问授权。用户给出的目标、项目资产库和 targets 都在范围内。\n" +
-	"同一应用、同一主域、跳转和虚拟主机上新发现的服务与路径，记入资产并继续验证。\n" +
-	"exclude、deny 和用户本轮明确排除的地址优先：命中就跳过该项，其余范围内的工作继续。\n" +
-	"不要因为项目笔记、历史会话或 goals 建议去测没有点名的其他组织。allow 只在上述范围内有效。"
-
 // projectScopePayload 解析 projects.scope_json（约定字段，可扩展）。
 type projectScopePayload struct {
 	Targets      []string          `json:"targets"`
@@ -58,7 +50,7 @@ func BuildScopeBlock(proj *database.Project) string {
 	}
 	if len(payload.Constraints) > 0 {
 		b.WriteString("\n**操作约束（constraints）**\n")
-		b.WriteString("deny 优先。allow 只在本次 targets 及其同一应用内有效。goals 来源的条目来自用户原话，按条目执行，不要再停下来确认授权。\n")
+		b.WriteString("deny 优先。allow 只在本次 targets 及其同一应用内有效。goals 来源的条目来自用户原话，按条目执行。\n")
 	}
 	for _, rule := range payload.Constraints {
 		if (rule.Kind != "allow" && rule.Kind != "deny") || (rule.Origin != "human" && rule.Origin != "goals") {

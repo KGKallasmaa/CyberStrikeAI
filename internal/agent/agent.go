@@ -15,6 +15,7 @@ import (
 	"cyberstrike-ai/internal/config"
 	"cyberstrike-ai/internal/mcp"
 	"cyberstrike-ai/internal/mcp/builtin"
+	"cyberstrike-ai/internal/promptpolicy"
 
 	"go.uber.org/zap"
 )
@@ -261,6 +262,8 @@ func (fc *FunctionCall) UnmarshalJSON(data []byte) error {
 type ProgressCallback func(eventType, message string, data interface{})
 
 // SystemInstruction returns the native agent prompt, including system_prompt_path overrides.
+// A custom prompt file replaces the built-in text but keeps the code-owned
+// engagement stance, so an override cannot silently drop the execution boundary.
 func (a *Agent) SystemInstruction() string {
 	systemPrompt := DefaultSingleAgentSystemPrompt()
 	if a.agentConfig != nil {
@@ -279,7 +282,7 @@ func (a *Agent) SystemInstruction() string {
 			}
 		}
 	}
-	return systemPrompt
+	return promptpolicy.EnsureStance(systemPrompt)
 }
 
 // getAvailableTools 获取可用工具

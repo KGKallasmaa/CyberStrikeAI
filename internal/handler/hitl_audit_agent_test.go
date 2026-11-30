@@ -70,7 +70,7 @@ func TestParseAuditAgentLLMContentWithEditedArguments(t *testing.T) {
 
 func TestAuditAgentReviewTypeSafeMissingAPIKey(t *testing.T) {
 	h := &AgentHandler{config: &config.Config{Hitl: config.HitlConfig{AuditBackend: "typesafe"}}}
-	d := h.auditAgentReview(context.Background(), "approval", "exec", nil)
+	d := h.auditAgentReview(context.Background(), "approval", "exec", "", nil)
 	if d.Decision != "reject" {
 		t.Fatalf("decision=%s", d.Decision)
 	}
@@ -80,7 +80,7 @@ func TestAuditAgentReviewTypeSafeMissingAPIKey(t *testing.T) {
 }
 
 func TestBuildAuditAgentReviewInputIncludesMode(t *testing.T) {
-	s := buildAuditAgentReviewInput("review_edit", "execute", map[string]interface{}{
+	s := buildAuditAgentReviewInput("review_edit", "execute", "", map[string]interface{}{
 		"arguments": `{"command":"pwd"}`,
 	})
 	if !strings.Contains(s, "review_edit") || !strings.Contains(s, "execute") {
@@ -89,7 +89,7 @@ func TestBuildAuditAgentReviewInputIncludesMode(t *testing.T) {
 }
 
 func TestBuildAuditAgentReviewInput(t *testing.T) {
-	s := buildAuditAgentReviewInput("approval", "nmap", map[string]interface{}{
+	s := buildAuditAgentReviewInput("approval", "nmap", "", map[string]interface{}{
 		"arguments":   `{"target":"10.0.0.1"}`,
 		"userMessage": "扫描内网",
 	})
@@ -98,5 +98,18 @@ func TestBuildAuditAgentReviewInput(t *testing.T) {
 	}
 	if !strings.Contains(s, "nmap") || !strings.Contains(s, "10.0.0.1") || !strings.Contains(s, "扫描内网") {
 		t.Fatalf("unexpected input: %s", s)
+	}
+}
+
+func TestBuildAuditAgentReviewInputIncludesEngagement(t *testing.T) {
+	s := buildAuditAgentReviewInput("approval", "execute", `{"projectId":"p1","scope":{"targets":["10.0.0.1"]}}`, nil)
+	if !strings.Contains(s, `"engagement"`) || !strings.Contains(s, "10.0.0.1") {
+		t.Fatalf("engagement missing from audit input: %s", s)
+	}
+}
+
+func TestHitlEngagementBriefWithoutProject(t *testing.T) {
+	if got := (&AgentHandler{}).hitlEngagementBrief("conv-1"); got != "" {
+		t.Fatalf("nil db must yield empty brief, got %q", got)
 	}
 }

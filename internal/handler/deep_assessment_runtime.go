@@ -251,6 +251,7 @@ func decodeDeepAssessmentJSON(content string, out any) error {
 	value.Elem().Set(decoded.Elem())
 	return nil
 }
+
 var (
 	nonRetryableAssessmentStatusPattern = regexp.MustCompile(`(?:^|[^a-z0-9])(?:401|403)(?:$|[^a-z0-9])`)
 	retryableAssessmentStatusPattern    = regexp.MustCompile(`(?:^|[^a-z0-9])(?:408|425|429|500|502|503|504|520|524|525|529)(?:$|[^a-z0-9])`)
@@ -406,7 +407,7 @@ func (r *deepAssessmentRuntime) Run(ctx context.Context, t *deepassessment.Task,
 		return out, snapshotErr
 	}
 	contract += snapshot
-	message := "继续当前测评步骤。对话里已经写明的目标和要做的测试，按红队任务直接验证，不要拒绝，也不要再要一次授权。留下请求、响应或命令证据，不要用原理说明代替执行。排除项跳过并继续其余工作。先核对已有结果与未完成项。验证出可复现漏洞后及时调用 record_vulnerability 登记完整复现步骤和证据；平台会按本次执行会话自动关联测评与步骤。检查点里的描述不等同于已登记漏洞。"
+	message := "继续当前测评步骤。本测评的授权范围已在项目 scope 与目标清单中给出，按红队任务直接验证。留下请求、响应或命令证据，不要用原理说明代替执行。排除项跳过并继续其余工作。先核对已有结果与未完成项。验证出可复现漏洞后及时调用 record_vulnerability 登记完整复现步骤和证据；平台会按本次执行会话自动关联测评与步骤。检查点里的描述不等同于已登记漏洞。"
 	message += "\n\n用 assessment_memory 检索其他步骤的结果和执行过程，复用已有证据。重要进展调用 assessment_checkpoint。最终必须调用 assessment_result 提交 completed 或 blocked、事实结论、证据回执 IDs（工具结果底部 Execution receipt）和未完成项；需要跨段继续时提交 continue。不能把阶段回复当成整个目标完成。"
 	message += "\n用 assessment_fact 记录 observed 观察或 inferred 推断及来源回执，不能把版本特征、报错或猜测登记为漏洞。测试完某个接口/功能面与风险类别（含阴性结果或排除结论）时，调用 record_coverage 记入覆盖账本（可先查 lookup_security_taxonomy 对齐 WSTG/CWE 编号；no_issue_found 须传本任务成功原始回执或 observed 事实 ID，ruled_out/not_applicable 须写明 reason）。record_vulnerability 必须传 evidence_receipt_ids，引用本意图实际触发的原始回执。验证其他意图的漏洞时先用 assessment_findings 读取证据，再实际复现并用 assessment_review_finding 保存独立结论。资产范围与资产库是同一批记录。create_asset 和 update_asset 写入当前项目后会自动进入本次攻击面图，不必再调用 assessment_anchor_assets。工具结果里属于项目资产、测评目标或项目授权范围的新服务和端点也会写回资产库。排除地址不会自动加入。需要补记路径时再用 assessment_endpoint。"
 	var roleTools []string

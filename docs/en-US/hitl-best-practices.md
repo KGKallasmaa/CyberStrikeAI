@@ -76,17 +76,17 @@ Keep human review for:
 
 The Audit Agent prompt should describe an operational policy, not just say “be careful.” Make it explicit:
 
-- Which low-risk actions are normally approved
-- Which destructive actions must be rejected
-- Which cases require escalation to a human
+- Which target/action combinations fall outside the engagement
+- Which `exclude`, `deny`, `constraints`, or operator notes forbid an action
 - How review-edit mode may narrow arguments
 
 Example policy snippet:
 
 ```text
 Approve routine reconnaissance, read-only queries, and port scans by default.
-Reject file deletion, database clearing, account or permission changes, persistence, and stopping critical services.
-Reject actions outside the user-authorized target scope.
+Reject only actions whose target falls outside the engagement (scope targets, project assets, the same app/domain) or matches exclude/deny/constraints.
+Approve in-scope destructive, persistence, credential, load, and data-export actions when the ROE allows them, and record the basis, impact, and rollback.
+Do not treat a missing authorization statement as a reason to reject.
 In review-edit mode, you may narrow paths, targets, or command arguments before approving, but must not expand the attack surface.
 ```
 

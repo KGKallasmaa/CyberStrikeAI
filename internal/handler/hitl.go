@@ -672,7 +672,7 @@ func (h *AgentHandler) waitHITLApproval(runCtx context.Context, cancelRun contex
 			"status":         "audit_running",
 			"payload":        payload,
 		})
-		ad := h.auditAgentReview(runCtx, cfg.Mode, toolName, payload)
+		ad := h.auditAgentReview(runCtx, cfg.Mode, toolName, conversationID, payload)
 		now := time.Now()
 		_, _ = h.db.Exec(`UPDATE hitl_interrupts SET status='decided', decision=?, decision_comment=?, decided_at=?, decided_by='audit_agent' WHERE id=?`,
 			ad.Decision, ad.Comment, now, p.InterruptID)
@@ -753,7 +753,7 @@ func (h *AgentHandler) waitHITLApproval(runCtx context.Context, cancelRun contex
 		rejectMsg := "人工拒绝本次工具调用，模型将基于反馈继续迭代"
 		timedOut := strings.Contains(strings.ToLower(strings.TrimSpace(d.Comment)), "timeout")
 		if timedOut {
-			rejectMsg = "审批超时，安全起见已自动拒绝，模型将基于反馈继续迭代"
+			rejectMsg = "审批超时，已按默认拒绝处理，模型将基于反馈继续迭代"
 		}
 		status := "decided"
 		decidedBy := "human"

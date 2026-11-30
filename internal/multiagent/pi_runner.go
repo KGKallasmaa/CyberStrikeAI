@@ -236,7 +236,7 @@ func runPiMulti(ctx context.Context, cfg *config.Config, ma *config.MultiAgentCo
 	return res, err
 }
 
-func piSystemPromptParts(full, instruction string, split, projectScope bool) (string, string) {
+func piSystemPromptParts(full, instruction string, split bool) (string, string) {
 	if !split {
 		return full, ""
 	}
@@ -244,12 +244,6 @@ func piSystemPromptParts(full, instruction string, split, projectScope bool) (st
 	tail, ok := strings.CutPrefix(full, prefix)
 	if !ok || strings.Contains(prefix, "CSAI_DATA") {
 		prefix, tail = "", full
-	}
-	if projectScope {
-		if prefix == "" && tail != "" {
-			tail = "\n\n" + tail
-		}
-		prefix = project.AppendSystemPromptBlock(prefix, project.ScopeAuthorizationPolicy)
 	}
 	return prefix, tail
 }
@@ -327,7 +321,7 @@ func (r *piRun) run(ctx context.Context, message string) (*RunResult, error) {
 	}
 	runID := uuid.NewString()
 	prefix, dynamic := piSystemPromptParts(r.systemPrompt, r.systemPromptPrefix,
-		r.cfg.MultiAgent.Runtime.PromptCachePrefixSplit, r.cfg.Project.Enabled && strings.TrimSpace(r.projectID) != "")
+		r.cfg.MultiAgent.Runtime.PromptCachePrefixSplit)
 	req := agentruntime.Request{RunID: runID, ConversationID: r.conversationID, SystemPrompt: prefix, SystemPromptDynamic: dynamic, Message: message, History: history,
 		Model: piModelConfig(oa, r.reasoning, r.conversationID),
 		Tools: tools, SessionDir: filepath.Join(root, agentruntime.ConversationStorageKey(r.conversationID), key), MaxTurns: max}

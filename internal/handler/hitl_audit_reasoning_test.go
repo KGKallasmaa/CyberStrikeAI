@@ -65,7 +65,7 @@ func TestAuditAgentRequestCompatibility(t *testing.T) {
 			}))
 			defer server.Close()
 			h := &AgentHandler{logger: zap.NewNop(), config: &config.Config{OpenAI: config.OpenAIConfig{APIKey: "test", Model: "main", Reasoning: config.OpenAIReasoningConfig{Profile: tc.mainProfile}}, Hitl: config.HitlConfig{AuditModel: config.OpenAIConfig{BaseURL: server.URL, Model: tc.model, Reasoning: config.OpenAIReasoningConfig{Profile: tc.profile}}}}}
-			decision := h.auditAgentReview(context.Background(), "approval", "test", nil)
+			decision := h.auditAgentReview(context.Background(), "approval", "test", "", nil)
 			want := "approve"
 			if tc.fail {
 				want = "reject"

@@ -5,6 +5,7 @@ import (
 
 	"cyberstrike-ai/internal/project"
 	"cyberstrike-ai/internal/promptguard"
+	"cyberstrike-ai/internal/promptpolicy"
 	"go.uber.org/zap"
 )
 
@@ -73,10 +74,16 @@ func (h *AgentHandler) projectBlackboardBlock(conversationID string) string {
 	}
 	lessons = strings.TrimSpace(lessons)
 	if block == "" && lessons == "" {
-		return ""
+		// Even a project with no indexed facts still has operator-declared scope.
+		return promptpolicy.ProjectScopePolicy
 	}
 	env := promptguard.NewEnvelope()
 	var parts []string
+	// Code-owned policy stays outside the data envelope: the envelope marks
+	// derived blocks, while scope_json is operator config. Inject it here so the
+	// single-agent, multi-agent and deep-assessment paths all see the same scope
+	// rules without depending on the prompt-cache split.
+	parts = append(parts, promptpolicy.ProjectScopePolicy)
 	parts = append(parts, env.Intro())
 	if block != "" {
 		parts = append(parts, env.Wrap("project_blackboard", block))

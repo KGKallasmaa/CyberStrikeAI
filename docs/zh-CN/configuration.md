@@ -124,7 +124,7 @@ agent:
 - `tool_timeout_minutes`：单次工具最长运行时间。
 - `shell_no_output_timeout_seconds`：Shell 长时间无输出时终止。
 - `workspace_root_dir`：会话工作区根目录，建议不要设置到系统 `/tmp`。
-- `system_prompt_path`：单代理系统提示词覆盖文件。
+- `system_prompt_path`：单代理系统提示词覆盖文件；会整体替换内置提示，但代码自动前置任务立场（授权前提、范围规则、高风险审批边界）。
 
 ## HITL
 
@@ -145,7 +145,7 @@ hitl:
 - `audit_backend`：`openai`（默认，兼容协议聊天模型）或 `typesafe`（TypeSafe Jev）。
 - `tool_whitelist`：全局免审批工具列表，会与会话白名单合并。
 - `audit_model`：openai 后端留空复用主模型；typesafe 后端需填写 TypeSafe API Key，不继承主模型密钥。
-- `audit_agent_prompt` / `audit_agent_prompt_review_edit`：openai 后端作为聊天提示词；typesafe 后端作为 Jev 的组织策略（`operatorPolicy`）。内置默认提示词与 Jev 问题重复，不会再复制进 state。
+- `audit_agent_prompt` / `audit_agent_prompt_review_edit`：openai 后端作为聊天提示词；typesafe 后端作为 Jev 的组织策略（`operatorPolicy`）。内置默认提示词与 Jev 问题重复，不会再复制进 state。审计输入会自动附带会话绑定项目的 `engagement`（projectId/name/scope），未绑定项目时为空，审计不应把“未提供授权”当作拒绝理由。
 
 更多策略见 [人机协同最佳实践](hitl-best-practices.md)。
 
